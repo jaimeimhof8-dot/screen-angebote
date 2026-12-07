@@ -149,6 +149,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    a = pages_adresse()
+    STATUS["anzeige"] = a.rsplit("/", 1)[0] + "/" if a else ""
     print(f"Bearbeiten: http://localhost:{port}/bearbeiten.html  (Passwort {'an' if PASSWORT else 'aus'})")
     # nur vom eigenen Mac erreichbar – die Bildschirme lesen von GitHub Pages
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

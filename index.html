@@ -19,6 +19,8 @@
   .name { font-size: 9vmin; font-weight: 800; line-height: 1.1; }
   .preis { font-size: 16vmin; font-weight: 900; margin-top: 3vmin; }
   .text { font-size: 5vmin; margin-top: 3vmin; opacity: .9; }
+  #info { position: fixed; right: 1vmin; bottom: 1vmin; font-size: 1.6vmin; background: rgba(0,0,0,.6);
+    padding: .5vmin 1vmin; border-radius: .6vmin; display: none; font-variant-numeric: tabular-nums; }
   #hinweis { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     font-size: 4vmin; text-align: center; padding: 6vmin; }
 </style>
@@ -26,9 +28,22 @@
 <body>
 <div id="bühne"></div>
 <div id="hinweis"></div>
+<div id="info"></div>
 <script>
 // Aufruf: index.html?screen=eingang   (Name steht in angebote.json)
-const screenName = new URLSearchParams(location.search).get("screen") || "";
+// Mit &info=1 erscheint unten rechts eine Kontroll-Anzeige (wann zuletzt geprüft / geändert)
+const PROGRAMM = "v3";
+const param = new URLSearchParams(location.search);
+const screenName = param.get("screen") || "";
+const info = document.getElementById("info");
+const zeigeInfo = param.get("info") === "1";
+let geprueft = "–", geaendert = "–", fehler = "";
+const uhr = () => new Date().toLocaleTimeString("de-CH");
+function infoZeigen() {
+  if (!zeigeInfo) return;
+  info.style.display = "block";
+  info.textContent = `${PROGRAMM} · geprüft ${geprueft} · geändert ${geaendert}${fehler ? " · " + fehler : ""}`;
+}
 const bühne = document.getElementById("bühne");
 const hinweis = document.getElementById("hinweis");
 let stand = "", timer = null, i = 0;
@@ -62,7 +77,9 @@ function baue(cfg, sekunden) {
 async function lade() {
   try {
     const r = await fetch("angebote.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const text = await r.text();
+    geprueft = uhr(); fehler = ""; infoZeigen();
     if (text === stand) return;          // nichts geändert → Folien nicht unterbrechen
     const daten = JSON.parse(text);
     const cfg = daten.bildschirme[screenName];
@@ -72,7 +89,8 @@ async function lade() {
     }
     stand = text;
     baue(cfg, daten.sekunden || 8);
-  } catch (e) { /* offline: alte Anzeige bleibt stehen */ }
+    geaendert = uhr(); infoZeigen();
+  } catch (e) { fehler = "offline"; infoZeigen(); /* alte Anzeige bleibt stehen */ }
 }
 
 // Alle 15 Sekunden auf neue Angebote prüfen (setTimeout-Kette läuft auch nach Fehlern weiter)

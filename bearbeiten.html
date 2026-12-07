@@ -187,7 +187,14 @@ $("neuBs").onclick = () => {
   aktuell = n; markiere(); zeichneAlles();
 };
 
-$("oeffnen").onclick = () => window.open("index.html?screen=" + encodeURIComponent(aktuell), "_blank");
+// Öffnet die Online-Anzeige (wie auf den Bildschirmen) mit Kontroll-Zeile unten rechts
+$("oeffnen").onclick = async () => {
+  const fenster = window.open("", "_blank");
+  let basis = "";
+  try { basis = (await (await fetch("api/status", { cache: "no-store" })).json()).anzeige || ""; } catch (e) {}
+  const ziel = (basis || "") + "index.html?screen=" + encodeURIComponent(aktuell) + "&info=1&t=" + Date.now();
+  if (fenster) fenster.location = ziel; else location.href = ziel;
+};
 
 $("speichern").onclick = async () => {
   try {
