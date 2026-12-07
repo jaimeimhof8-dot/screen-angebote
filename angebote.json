@@ -6,14 +6,14 @@
       "farbe": "#5d3f3c",
       "angebote": [
         {
-          "name": "Beispiel-Angebot 1",
-          "preis": "CHF 9.90",
+          "name": "Beispiel-Angebot ",
+          "preis": "CHF 1",
           "text": "Nur diese Woche",
           "bild": "bilder/beispiel-angebot-1-1796639395.jpg"
         },
         {
           "name": "pizza",
-          "preis": "gratis",
+          "preis": "100 chf",
           "text": "",
           "bild": ""
         }
