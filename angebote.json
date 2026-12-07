@@ -5,16 +5,36 @@
       "titel": "Willkommen",
       "farbe": "#c0392b",
       "angebote": [
-        { "name": "Beispiel-Angebot 1", "preis": "CHF 9.90", "text": "Nur diese Woche", "bild": "" },
-        { "name": "Beispiel-Angebot 2", "preis": "CHF 14.50", "text": "Solange Vorrat", "bild": "" }
+        {
+          "name": "Beispiel-Angebot 1",
+          "preis": "CHF 9.90",
+          "text": "Nur diese Woche",
+          "bild": ""
+        },
+        {
+          "name": "Beispiel-Angebot 2",
+          "preis": "CHF 14.50",
+          "text": "Solange Vorrat",
+          "bild": ""
+        }
       ]
     },
     "kasse": {
       "titel": "Heute neu",
       "farbe": "#2c3e50",
       "angebote": [
-        { "name": "Beispiel-Produkt A", "preis": "CHF 4.50", "text": "", "bild": "" },
-        { "name": "Beispiel-Produkt B", "preis": "CHF 6.00", "text": "2 für 1", "bild": "" }
+        {
+          "name": "Test-Online",
+          "preis": "CHF 4.50",
+          "text": "",
+          "bild": ""
+        },
+        {
+          "name": "Beispiel-Produkt B",
+          "preis": "CHF 6.00",
+          "text": "2 für 1",
+          "bild": ""
+        }
       ]
     }
   }
