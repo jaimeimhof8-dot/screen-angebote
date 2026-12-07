@@ -191,14 +191,25 @@ $("oeffnen").onclick = () => window.open("index.html?screen=" + encodeURICompone
 
 $("speichern").onclick = async () => {
   try {
-    meldung("Speichert und lädt hoch …");
-    const j = await post("api/angebote", daten); geaendert = false;
-    meldung(j.online ? "Online ✓ – Bildschirme zeigen es in wenigen Minuten" : "Auf dem Mac gespeichert, aber nicht online: " + j.meldung);
+    meldung("Speichert …");
+    await post("api/angebote", daten); geaendert = false;
+    verfolgeStatus();
   }
   catch (err) { meldung("Nicht gespeichert: " + err.message); }
 };
 
-window.onbeforeunload = () => geaendert ? true : undefined;
+// Nach dem Speichern zeigen, bis die Änderung wirklich online ist
+let statusTimer = null;
+function verfolgeStatus() {
+  clearTimeout(statusTimer);
+  fetch("api/status", { cache: "no-store" }).then(r => r.json()).then(s => {
+    if (geaendert) return;                       // inzwischen weiter bearbeitet
+    if (s.meldung) meldung(s.meldung);
+    if (s.stand === "hochladen" || s.stand === "hochgeladen") statusTimer = setTimeout(verfolgeStatus, 2000);
+  }).catch(() => { statusTimer = setTimeout(verfolgeStatus, 3000); });
+}
+
+window.onbeforeunload =() => geaendert ? true : undefined;
 laden().catch(() => meldung("Liste konnte nicht geladen werden – läuft der Server?"));
 </script>
 </body>

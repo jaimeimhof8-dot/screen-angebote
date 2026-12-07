@@ -74,7 +74,22 @@ async function lade() {
     baue(cfg, daten.sekunden || 8);
   } catch (e) { /* offline: alte Anzeige bleibt stehen */ }
 }
-lade(); setInterval(lade, 60000);       // jede Minute auf Änderungen prüfen
+
+// Alle 15 Sekunden auf neue Angebote prüfen (setTimeout-Kette läuft auch nach Fehlern weiter)
+function naechsteRunde() { lade().finally(() => setTimeout(naechsteRunde, 15000)); }
+naechsteRunde();
+// Sofort prüfen, sobald das Fenster wieder sichtbar wird
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lade(); });
+window.addEventListener("focus", lade);
+
+// Jede Stunde die ganze Seite frisch laden, damit auch Programm-Verbesserungen
+// ohne Fernbedienung ankommen – aber nur, wenn das Internet gerade geht.
+setInterval(async () => {
+  try {
+    const r = await fetch("index.html?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) location.reload();
+  } catch (e) { /* offline: weiter die alte Anzeige zeigen */ }
+}, 60 * 60 * 1000);
 </script>
 </body>
 </html>

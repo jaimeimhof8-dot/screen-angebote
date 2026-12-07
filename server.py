@@ -10,6 +10,7 @@ Start:  python3 server.py            (Port 8765)
 - POST /api/bild         Bild hochladen (JSON: {name, daten: base64})
 """
 import base64, json, os, re, subprocess, sys, threading, time
+import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ORDNER = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +19,48 @@ BILDER = os.path.join(ORDNER, "bilder")
 PASSWORT = os.environ.get("PASSWORT", "")
 MAX_BILD = 8 * 1024 * 1024
 SPERRE = threading.Lock()
+# Was die Bearbeiten-Seite anzeigt: lokal → hochgeladen → online (oder fehler)
+STATUS = {"stand": "ruhig", "meldung": "", "nummer": 0}
+
+
+def pages_adresse():
+    """https://github.com/NAME/REPO(.git) → https://NAME.github.io/REPO/angebote.json"""
+    r = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ORDNER, capture_output=True, text=True)
+    m = re.search(r"github\.com[:/]([^/]+)/([^/.]+)", r.stdout)
+    return f"https://{m.group(1).lower()}.github.io/{m.group(2)}/angebote.json" if m else None
+
+
+def warte_bis_online(daten, nummer):
+    """Fragt GitHub Pages ab, bis dort genau die gespeicherten Angebote stehen."""
+    adresse = pages_adresse()
+    if not adresse:
+        return
+    for _ in range(60):  # max. ca. 5 Minuten
+        if STATUS["nummer"] != nummer:
+            return  # inzwischen neu gespeichert
+        try:
+            with urllib.request.urlopen(f"{adresse}?t={time.time()}", timeout=10) as r:
+                if json.loads(r.read().decode("utf-8")) == daten:
+                    if STATUS["nummer"] == nummer:
+                        STATUS.update(stand="online", meldung="Online ✓ – die Bildschirme zeigen es in max. 15 Sekunden")
+                    return
+        except Exception:
+            pass
+        time.sleep(5)
+    if STATUS["nummer"] == nummer:
+        STATUS.update(stand="fehler", meldung="GitHub braucht ungewöhnlich lange – bitte später nochmals Speichern drücken")
+
+
+def speichern_und_veroeffentlichen(daten):
+    STATUS["nummer"] += 1
+    nummer = STATUS["nummer"]
+    STATUS.update(stand="hochladen", meldung="Wird hochgeladen …")
+    ok, meldung = veroeffentlichen()
+    if not ok:
+        STATUS.update(stand="fehler", meldung="Nur auf dem Mac gespeichert: " + meldung)
+        return
+    STATUS.update(stand="hochgeladen", meldung="Hochgeladen – warte, bis es online ist (meist unter 1 Minute) …")
+    warte_bis_online(daten, nummer)
 
 
 def veroeffentlichen():
@@ -59,6 +102,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/angebote":
             with open(DATEI, encoding="utf-8") as f:
                 return self.antwort(200, json.load(f))
+        if self.path.split("?")[0] == "/api/status":
+            return self.antwort(200, STATUS)
         if self.path.split("?")[0].endswith(".py"):
             return self.send_error(404)
         return super().do_GET()
@@ -82,8 +127,8 @@ class Handler(SimpleHTTPRequestHandler):
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(daten, f, ensure_ascii=False, indent=2)
             os.replace(tmp, DATEI)  # nie eine halbe Datei
-            ok, meldung = veroeffentlichen()
-            return self.antwort(200, {"ok": True, "online": ok, "meldung": meldung})
+            threading.Thread(target=speichern_und_veroeffentlichen, args=(daten,), daemon=True).start()
+            return self.antwort(200, {"ok": True})
 
         if pfad == "/api/bild":
             try:
