@@ -3,7 +3,7 @@
   "bildschirme": {
     "eingang": {
       "titel": "Willkommen",
-      "farbe": "#c0392b",
+      "farbe": "#5d3f3c",
       "angebote": [
         {
           "name": "Beispiel-Angebot 1",
@@ -12,9 +12,9 @@
           "bild": "bilder/beispiel-angebot-1-1796639395.jpg"
         },
         {
-          "name": "Beispiel-Angebot 2",
-          "preis": "CHF 14.50",
-          "text": "Solange Vorrat",
+          "name": "pizza",
+          "preis": "gratis",
+          "text": "",
           "bild": ""
         }
       ]
