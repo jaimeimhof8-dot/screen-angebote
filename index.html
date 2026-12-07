@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Angebote</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #111; color: #fff;
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; cursor: none; }
+  #bühne { position: fixed; inset: 0; }
+  .folie { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; padding: 6vmin; opacity: 0; transition: opacity 1s;
+    background-size: cover; background-position: center; }
+  .folie.an { opacity: 1; }
+  .folie.bild::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .folie > * { position: relative; }
+  .titel { font-size: 4vmin; letter-spacing: .3em; text-transform: uppercase; opacity: .8; margin-bottom: 4vmin; }
+  .name { font-size: 9vmin; font-weight: 800; line-height: 1.1; }
+  .preis { font-size: 16vmin; font-weight: 900; margin-top: 3vmin; }
+  .text { font-size: 5vmin; margin-top: 3vmin; opacity: .9; }
+  #hinweis { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    font-size: 4vmin; text-align: center; padding: 6vmin; }
+</style>
+</head>
+<body>
+<div id="bühne"></div>
+<div id="hinweis"></div>
+<script>
+// Aufruf: index.html?screen=eingang   (Name steht in angebote.json)
+const screenName = new URLSearchParams(location.search).get("screen") || "";
+const bühne = document.getElementById("bühne");
+const hinweis = document.getElementById("hinweis");
+let stand = "", timer = null, i = 0;
+
+function zeigeHinweis(t) { hinweis.textContent = t; hinweis.style.display = "flex"; }
+
+function baue(cfg, sekunden) {
+  clearInterval(timer);
+  bühne.innerHTML = "";
+  hinweis.style.display = "none";
+  const liste = cfg.angebote || [];
+  if (!liste.length) return zeigeHinweis("Keine Angebote eingetragen");
+  const folien = liste.map(a => {
+    const f = document.createElement("div");
+    f.className = "folie" + (a.bild ? " bild" : "");
+    f.style.backgroundColor = cfg.farbe || "#222";
+    if (a.bild) f.style.backgroundImage = `url("${a.bild}")`;
+    for (const [klasse, wert] of [["titel", cfg.titel], ["name", a.name], ["preis", a.preis], ["text", a.text]]) {
+      if (!wert) continue;
+      const d = document.createElement("div");
+      d.className = klasse; d.textContent = wert; f.appendChild(d);
+    }
+    bühne.appendChild(f); return f;
+  });
+  i = 0; folien[0].classList.add("an");
+  if (folien.length > 1) timer = setInterval(() => {
+    folien[i].classList.remove("an"); i = (i + 1) % folien.length; folien[i].classList.add("an");
+  }, sekunden * 1000);
+}
+
+async function lade() {
+  try {
+    const r = await fetch("angebote.json?t=" + Date.now(), { cache: "no-store" });
+    const text = await r.text();
+    if (text === stand) return;          // nichts geändert → Folien nicht unterbrechen
+    const daten = JSON.parse(text);
+    const cfg = daten.bildschirme[screenName];
+    if (!cfg) {
+      const namen = Object.keys(daten.bildschirme).join(", ");
+      return zeigeHinweis(`Bildschirm "${screenName}" unbekannt. Möglich: ${namen}`);
+    }
+    stand = text;
+    baue(cfg, daten.sekunden || 8);
+  } catch (e) { /* offline: alte Anzeige bleibt stehen */ }
+}
+lade(); setInterval(lade, 60000);       // jede Minute auf Änderungen prüfen
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+"""Kleiner Server für die Angebots-Bildschirme.
+
+Start:  python3 server.py            (Port 8765)
+        PASSWORT=geheim python3 server.py   (Bearbeiten nur mit Passwort)
+
+- /?screen=<name>        Anzeige für einen Bildschirm
+- /bearbeiten.html       Bearbeiten-Seite
+- GET  /api/angebote     Liste lesen
+- POST /api/angebote     Liste speichern
+- POST /api/bild         Bild hochladen (JSON: {name, daten: base64})
+"""
+import base64, json, os, re, subprocess, sys, threading, time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+ORDNER = os.path.dirname(os.path.abspath(__file__))
+DATEI = os.path.join(ORDNER, "angebote.json")
+BILDER = os.path.join(ORDNER, "bilder")
+PASSWORT = os.environ.get("PASSWORT", "")
+MAX_BILD = 8 * 1024 * 1024
+SPERRE = threading.Lock()
+
+
+def veroeffentlichen():
+    """Speichert die Änderung bei GitHub → Bildschirme holen sie von GitHub Pages."""
+    if not os.path.isdir(os.path.join(ORDNER, ".git")):
+        return False, "Kein GitHub-Ordner – nur lokal gespeichert"
+    with SPERRE:
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=ORDNER, capture_output=True, text=True, timeout=60)
+        git("add", "-A")
+        if git("diff", "--cached", "--quiet").returncode == 0:
+            return True, "Nichts Neues"
+        c = git("commit", "-m", "Angebote aktualisiert " + time.strftime("%Y-%m-%d %H:%M"))
+        if c.returncode != 0:
+            return False, "Commit fehlgeschlagen: " + c.stderr.strip()[-200:]
+        p = git("push")
+        if p.returncode != 0:
+            return False, "Hochladen fehlgeschlagen (Internet?): " + p.stderr.strip()[-200:]
+        return True, "Online veröffentlicht"
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=ORDNER, **kw)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def antwort(self, code, daten):
+        body = json.dumps(daten).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/angebote":
+            with open(DATEI, encoding="utf-8") as f:
+                return self.antwort(200, json.load(f))
+        if self.path.split("?")[0].endswith(".py"):
+            return self.send_error(404)
+        return super().do_GET()
+
+    def do_POST(self):
+        if PASSWORT and self.headers.get("X-Passwort", "") != PASSWORT:
+            return self.antwort(401, {"fehler": "Falsches Passwort"})
+        laenge = int(self.headers.get("Content-Length", 0))
+        if laenge > MAX_BILD * 2:
+            return self.antwort(413, {"fehler": "Zu gross"})
+        try:
+            daten = json.loads(self.rfile.read(laenge))
+        except ValueError:
+            return self.antwort(400, {"fehler": "Ungültige Daten"})
+
+        pfad = self.path.split("?")[0]
+        if pfad == "/api/angebote":
+            if not isinstance(daten.get("bildschirme"), dict):
+                return self.antwort(400, {"fehler": "bildschirme fehlt"})
+            tmp = DATEI + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(daten, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, DATEI)  # nie eine halbe Datei
+            ok, meldung = veroeffentlichen()
+            return self.antwort(200, {"ok": True, "online": ok, "meldung": meldung})
+
+        if pfad == "/api/bild":
+            try:
+                roh = base64.b64decode(daten["daten"])
+            except Exception:
+                return self.antwort(400, {"fehler": "Bild unlesbar"})
+            if len(roh) > MAX_BILD:
+                return self.antwort(413, {"fehler": "Bild zu gross"})
+            name = re.sub(r"[^a-z0-9]+", "-", str(daten.get("name", "bild")).lower()).strip("-")[:40] or "bild"
+            datei = f"{name}-{int(time.time())}.jpg"
+            os.makedirs(BILDER, exist_ok=True)
+            with open(os.path.join(BILDER, datei), "wb") as f:
+                f.write(roh)
+            return self.antwort(200, {"pfad": "bilder/" + datei})
+
+        return self.antwort(404, {"fehler": "Unbekannt"})
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    print(f"Bearbeiten: http://localhost:{port}/bearbeiten.html  (Passwort {'an' if PASSWORT else 'aus'})")
+    # nur vom eigenen Mac erreichbar – die Bildschirme lesen von GitHub Pages
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

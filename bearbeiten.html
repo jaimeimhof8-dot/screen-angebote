@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Angebote bearbeiten</title>
+<style>
+  :root { --bg: #f4f4f5; --karte: #fff; --text: #18181b; --leise: #71717a; --rand: #e4e4e7; --akzent: #2563eb; --rot: #dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18181b; --karte: #27272a; --text: #fafafa; --leise: #a1a1aa; --rand: #3f3f46; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 120px; }
+  h1 { font-size: 22px; margin: 8px 0 16px; }
+  .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .zeile { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  label { font-size: 13px; color: var(--leise); display: block; margin: 6px 0 3px; }
+  input[type=text], input[type=password], select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--rand);
+    border-radius: 8px; background: var(--bg); color: var(--text); }
+  input[type=color] { width: 48px; height: 42px; border: 1px solid var(--rand); border-radius: 8px; padding: 2px; background: none; }
+  button { padding: 10px 14px; font-size: 15px; border-radius: 8px; border: 1px solid var(--rand); background: var(--karte);
+    color: var(--text); cursor: pointer; }
+  button.haupt { background: var(--akzent); color: #fff; border-color: var(--akzent); font-weight: 600; }
+  button.weg { color: var(--rot); }
+  .feld { flex: 1 1 180px; }
+  .angebot { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
+  .vorschau { width: 96px; height: 96px; border-radius: 8px; background: var(--bg) center/cover; border: 1px dashed var(--rand);
+    display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--leise); text-align: center; cursor: pointer; }
+  .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .knoepfe button { padding: 6px 10px; font-size: 14px; }
+  #leiste { position: fixed; left: 0; right: 0; bottom: 0; background: var(--karte); border-top: 1px solid var(--rand); padding: 12px 16px; }
+  #leiste .zeile { max-width: 760px; margin: 0 auto; justify-content: space-between; }
+  #meldung { font-size: 14px; color: var(--leise); }
+  @media (max-width: 480px) { .angebot { grid-template-columns: 72px 1fr; } .vorschau { width: 72px; height: 72px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Angebote bearbeiten</h1>
+
+  <div class="karte">
+    <label for="bs">Bildschirm</label>
+    <div class="zeile">
+      <select id="bs" class="feld"></select>
+      <button id="neuBs">+ Bildschirm</button>
+      <button id="oeffnen">Anzeige öffnen</button>
+    </div>
+    <div class="zeile">
+      <div class="feld"><label for="titel">Überschrift (oben auf jeder Folie)</label><input id="titel" type="text"></div>
+      <div><label for="farbe">Farbe</label><input id="farbe" type="color"></div>
+    </div>
+  </div>
+
+  <div id="liste"></div>
+  <button id="neuAngebot">+ Angebot hinzufügen</button>
+
+  <div class="karte" style="margin-top:16px">
+    <div class="zeile">
+      <div class="feld"><label for="sek">Sekunden pro Angebot</label><input id="sek" type="text" inputmode="numeric"></div>
+      <div class="feld"><label for="pw">Passwort (falls eingestellt)</label><input id="pw" type="password" autocomplete="current-password"></div>
+    </div>
+  </div>
+</main>
+
+<div id="leiste"><div class="zeile">
+  <span id="meldung">Lädt …</span>
+  <button class="haupt" id="speichern">Speichern</button>
+</div></div>
+
+<input id="datei" type="file" accept="image/*" hidden>
+
+<script>
+let daten = null, aktuell = "", bildFuer = null, geaendert = false;
+const $ = id => document.getElementById(id);
+const meldung = t => $("meldung").textContent = t;
+const pwFeld = $("pw");
+try { pwFeld.value = localStorage.getItem("pw") || ""; } catch (e) {}
+
+function markiere() { geaendert = true; meldung("Nicht gespeichert"); }
+
+async function laden() {
+  const r = await fetch("api/angebote", { cache: "no-store" });
+  daten = await r.json();
+  aktuell = Object.keys(daten.bildschirme)[0] || "";
+  zeichneAlles();
+  meldung("Alles gespeichert");
+}
+
+function zeichneAlles() {
+  const sel = $("bs");
+  sel.innerHTML = "";
+  for (const n of Object.keys(daten.bildschirme)) {
+    const o = document.createElement("option"); o.value = n; o.textContent = n; sel.appendChild(o);
+  }
+  sel.value = aktuell;
+  $("sek").value = daten.sekunden || 8;
+  const b = daten.bildschirme[aktuell];
+  $("titel").value = b ? b.titel || "" : "";
+  $("farbe").value = b ? b.farbe || "#222222" : "#222222";
+  zeichneListe();
+}
+
+function zeichneListe() {
+  const liste = $("liste"); liste.innerHTML = "";
+  const b = daten.bildschirme[aktuell]; if (!b) return;
+  b.angebote.forEach((a, i) => {
+    const k = document.createElement("div"); k.className = "karte angebot";
+    const v = document.createElement("div"); v.className = "vorschau";
+    if (a.bild) v.style.backgroundImage = `url("${a.bild}")`; else v.textContent = "Foto wählen";
+    v.onclick = () => { bildFuer = i; $("datei").click(); };
+    const rechts = document.createElement("div");
+    for (const [feld, text] of [["name", "Name"], ["preis", "Preis"], ["text", "Zusatz (z. B. „Nur heute“)"]]) {
+      const l = document.createElement("label"); l.textContent = text;
+      const inp = document.createElement("input"); inp.type = "text"; inp.value = a[feld] || "";
+      inp.oninput = () => { a[feld] = inp.value; markiere(); };
+      rechts.append(l, inp);
+    }
+    const kn = document.createElement("div"); kn.className = "knoepfe";
+    const knopf = (t, f, kl) => { const x = document.createElement("button"); x.textContent = t; x.onclick = f; if (kl) x.className = kl; kn.appendChild(x); };
+    if (i > 0) knopf("↑ nach oben", () => tausche(i, i - 1));
+    if (i < b.angebote.length - 1) knopf("↓ nach unten", () => tausche(i, i + 1));
+    if (a.bild) knopf("Foto entfernen", () => { a.bild = ""; markiere(); zeichneListe(); });
+    knopf("Löschen", () => { if (confirm(`„${a.name || "Angebot"}“ löschen?`)) { b.angebote.splice(i, 1); markiere(); zeichneListe(); } }, "weg");
+    rechts.appendChild(kn);
+    k.append(v, rechts); liste.appendChild(k);
+  });
+}
+
+function tausche(i, j) {
+  const l = daten.bildschirme[aktuell].angebote; [l[i], l[j]] = [l[j], l[i]]; markiere(); zeichneListe();
+}
+
+// Foto verkleinern (max. 1920 px), damit der Bildschirm schnell lädt
+function verkleinere(datei) {
+  return new Promise((ok, fehler) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1920 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => fehler(new Error("Bild unlesbar"));
+    img.src = URL.createObjectURL(datei);
+  });
+}
+
+async function post(pfad, body) {
+  const r = await fetch(pfad, { method: "POST", headers: { "Content-Type": "application/json", "X-Passwort": pwFeld.value }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.fehler || "Fehler " + r.status);
+  return j;
+}
+
+$("datei").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || bildFuer === null) return;
+  const a = daten.bildschirme[aktuell].angebote[bildFuer];
+  try {
+    meldung("Foto wird hochgeladen …");
+    const j = await post("api/bild", { name: a.name || "bild", daten: await verkleinere(f) });
+    a.bild = j.pfad; markiere(); zeichneListe();
+  } catch (err) { meldung("Foto: " + err.message); }
+};
+
+$("bs").onchange = e => { aktuell = e.target.value; zeichneAlles(); };
+$("titel").oninput = e => { daten.bildschirme[aktuell].titel = e.target.value; markiere(); };
+$("farbe").oninput = e => { daten.bildschirme[aktuell].farbe = e.target.value; markiere(); };
+$("sek").oninput = e => { const n = parseInt(e.target.value, 10); if (n > 0) { daten.sekunden = n; markiere(); } };
+pwFeld.oninput = () => { try { localStorage.setItem("pw", pwFeld.value); } catch (e) {} };
+
+$("neuAngebot").onclick = () => {
+  if (!aktuell) return alert("Zuerst einen Bildschirm anlegen.");
+  daten.bildschirme[aktuell].angebote.push({ name: "", preis: "", text: "", bild: "" });
+  markiere(); zeichneListe();
+  const felder = $("liste").querySelectorAll("input"); felder[felder.length - 3].focus();
+};
+
+$("neuBs").onclick = () => {
+  const roh = prompt("Name des neuen Bildschirms (z. B. fenster):"); if (!roh) return;
+  const n = roh.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!n) return;
+  if (daten.bildschirme[n]) return alert("Diesen Namen gibt es schon.");
+  daten.bildschirme[n] = { titel: "", farbe: "#222222", angebote: [] };
+  aktuell = n; markiere(); zeichneAlles();
+};
+
+$("oeffnen").onclick = () => window.open("index.html?screen=" + encodeURIComponent(aktuell), "_blank");
+
+$("speichern").onclick = async () => {
+  try {
+    meldung("Speichert und lädt hoch …");
+    const j = await post("api/angebote", daten); geaendert = false;
+    meldung(j.online ? "Online ✓ – Bildschirme zeigen es in wenigen Minuten" : "Auf dem Mac gespeichert, aber nicht online: " + j.meldung);
+  }
+  catch (err) { meldung("Nicht gespeichert: " + err.message); }
+};
+
+window.onbeforeunload = () => geaendert ? true : undefined;
+laden().catch(() => meldung("Liste konnte nicht geladen werden – läuft der Server?"));
+</script>
+</body>
+</html>
